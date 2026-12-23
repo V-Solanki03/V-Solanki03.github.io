@@ -1,0 +1,44 @@
+name: Put the site online
+
+# Every push to main is tested, built and published at https://v-solanki03.github.io
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # Until the Pages source is set to "GitHub Actions" in the repository settings,
+  # GitHub also publishes the unbuilt files of this branch. This run comes after
+  # that one, so the built site is what stays up.
+  workflow_run:
+    workflows: [pages-build-deployment]
+    types: [completed]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v5
