@@ -1,4 +1,5 @@
-@import 'tailwindcss';
+/* Only src is searched for class names, so words in the docs never add styles. */
+@import 'tailwindcss' source('..');
 
 /*
  * Colours come from scene/rooms.ts, one set per section. They are registered

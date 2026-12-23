@@ -36,7 +36,7 @@ New entries work straight away. A new project shows its first letter in bars unt
 
 The site lives at <https://v-solanki03.github.io>. Every push to `main` is tested, built and published there, usually within a few minutes. That includes edits made on GitHub itself: open a file, press the pencil, change it and commit.
 
-`.github/workflows/deploy.yml` does the work. If a test or the build fails, the Actions tab shows what went wrong.
+`.github/workflows/deploy.yml` does the work, and needs the source under Settings, Pages to be "GitHub Actions". If a test or the build fails, the last good version stays up and the Actions tab shows what went wrong.
 
 **Your own domain.** Add it under Settings, Pages, Custom domain. Then replace `https://v-solanki03.github.io` in `index.html`, so shared links and search results use the new address.
 
