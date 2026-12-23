@@ -5,6 +5,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Until the Pages source is set to "GitHub Actions" in the repository settings,
+  # GitHub also publishes the unbuilt files of this branch. This run comes after
+  # that one, so the built site is what stays up.
+  workflow_run:
+    workflows: [pages-build-deployment]
+    types: [completed]
 
 permissions:
   contents: read
