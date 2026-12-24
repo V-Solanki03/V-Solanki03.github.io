@@ -13,6 +13,8 @@ import { stage } from './stage'
  * field's springs do the rest. Used by the 3D scene and the 2D one.
  */
 const BUDGET = { high: 24000, medium: 15000, low: 11000, off: 9600 }[tier]
+/** Shortest time between two notes of a sweep, in milliseconds. */
+const GAP = 50
 
 /** One station's current shape, including a change that is still rippling through it. */
 class Layer {
@@ -82,6 +84,7 @@ class Drive {
   private word: { text: string; z: Float32Array } | null = null
   private note = -1
   private noteAt = 0
+  private soon = 0
 
   constructor() {
     this.reset(this.field.spec)
@@ -133,7 +136,6 @@ class Drive {
     else this.field.step(dt)
     this.field.light(view.sun.x, view.sun.y, view.sun.z / Math.hypot(view.sun.x, view.sun.y))
     stage.heat = damp(stage.heat, stage.heatTarget, 3, dt)
-    this.sing(time)
   }
 
   private compose(dt: number, time: number) {
@@ -271,18 +273,27 @@ class Drive {
     }
   }
 
-  /** With sound on, moving across the field plays it, low notes on the left. */
-  private sing(time: number) {
-    const { at } = stage
-    if (at.on < 0.6 || view.touch[0] < 0.3 || stage.gate < 1) return
+  /**
+   * With sound on, moving across the field plays it, low notes on the left.
+   * The pointer calls this itself (see ui/usePointer): from the frame loop,
+   * every note would be as late as the picture is slow.
+   */
+  play(x: number, y: number, struck = false) {
+    if (view.touch[0] < 0.3 || stage.gate < 1 || stage.covered) return
     const f = this.field.spec
-    const note = Math.floor(clamp(at.x / f.vw + 0.5, 0, 0.999) * 15)
-    if (note === this.note) return
+    const note = Math.floor(clamp(x / f.vw + 0.5, 0, 0.999) * 15)
+    if (note === this.note && !struck) return
     this.note = note
-    if (time - this.noteAt < 0.075) return
-    this.noteAt = time
-    const k = clamp(Math.floor((at.y + f.h / 2) / f.pitch), 0, f.rows - 1) * f.cols + clamp(Math.floor((at.x + f.w / 2) / f.pitch), 0, f.cols - 1)
-    audio.pluck(note, clamp(this.field.z[k] / 2.4, 0.25, 1))
+    const k = clamp(Math.floor((y + f.h / 2) / f.pitch), 0, f.rows - 1) * f.cols + clamp(Math.floor((x + f.w / 2) / f.pitch), 0, f.cols - 1)
+    const strike = () => {
+      this.noteAt = performance.now()
+      audio.pluck(note, struck ? 1 : clamp(this.field.z[k] / 2.4, 0.25, 1))
+    }
+    // A fast sweep skips bars, but always ends on the one where it stops.
+    window.clearTimeout(this.soon)
+    const wait = this.noteAt + GAP - performance.now()
+    if (struck || wait <= 0) strike()
+    else this.soon = window.setTimeout(strike, wait)
   }
 }
 

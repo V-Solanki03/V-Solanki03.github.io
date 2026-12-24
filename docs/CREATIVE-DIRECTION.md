@@ -15,7 +15,7 @@ Every section pushes the same bars into a new shape. None are added and none are
 | Opening | A flat field with one bar standing | Press it, with or without sound |
 | Home | The name, standing up out of the field | Type a word and watch the bars write it |
 | About | A tunnel where nothing lines up, then a shape for each question: an hourglass, a target, an arrow, a greeting in Hindi | Open a question |
-| Journey | Four terraces for four years at VIT, eight moving bars for the metrics tracked at Sabudh, nine steps for the FacePrep pipeline | Travel forward in time by scrolling |
+| Journey | Four terraces for four years at VIT, eight moving bars for the metrics tracked at Sabudh, nine steps for the FACE Prep pipeline | Travel forward in time by scrolling |
 | Skills | A skyline. Every tower is a skill, and its height counts the projects that use it | Turn it, open a group, pick a skill |
 | Projects | A picture for each project, in its own colour | Browse with the tiles, arrow keys or a swipe, and open one |
 | Results | A hundred blocks | Pick a number and see its true share rise |

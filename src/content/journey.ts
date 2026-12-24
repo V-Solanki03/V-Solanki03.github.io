@@ -47,10 +47,10 @@ export const journey: Milestone[] = [
   },
   {
     id: 'faceprep',
-    place: 'FacePrep Campus',
+    place: 'FACE Prep',
     role: 'Data Analyst, Enterprise Team',
     when: 'Now',
-    where: 'Surat, India',
+    where: 'Bangalore, India',
     caption: 'Nine steps, one for each pipeline stage',
     points: [
       'Architected the enterprise Zoho CRM from scratch: a nine-stage placement pipeline, Deluge workflows and fuzzy duplicate prevention.',

@@ -58,7 +58,6 @@ export function Skills() {
   }
   const choose = (g: number) => {
     const next = g === group ? -1 : g
-    audio.click()
     setGroup(next)
     pickSkill(null)
     stage.group = next
@@ -125,7 +124,7 @@ export function Skills() {
                         const n = projects.filter((p) => p.skills.includes(s)).length
                         return (
                           <li key={s}>
-                            <button type="button" aria-pressed={skill === s} data-cursor="link" onClick={() => { audio.click(); pickSkill(skill === s ? null : s) }}>
+                            <button type="button" aria-pressed={skill === s} data-cursor="link" onClick={() => pickSkill(skill === s ? null : s)}>
                               {s}{n > 0 && <sup title={`Used in ${n} of the projects here`}>{n}</sup>}
                             </button>
                           </li>
@@ -145,7 +144,7 @@ export function Skills() {
                 {skill ?? skillGroups[group].name} in use:{' '}
                 {using.map((p, i) => (
                   <span key={p.id}>
-                    <button type="button" className="inline-link" data-cursor="link" onClick={() => { audio.click(); setState({ project: p.id }) }}>{p.name}</button>
+                    <button type="button" className="inline-link" data-cursor="link" onClick={() => { audio.pop(); setState({ project: p.id }) }}>{p.name}</button>
                     {i < using.length - 1 ? ', ' : ''}
                   </span>
                 ))}

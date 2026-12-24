@@ -19,9 +19,10 @@ const ok = (what, pass, extra = '') => {
   console.log(`${pass ? 'pass' : 'FAIL'}  ${what}${extra ? `  (${extra})` : ''}`)
 }
 
-async function open({ query = 'tier=low', hash = '', viewport = { width: 1280, height: 760 }, gate = true, ...ctx } = {}) {
+async function open({ query = 'tier=low', hash = '', viewport = { width: 1280, height: 760 }, gate = true, before = [], ...ctx } = {}) {
   const context = await browser.newContext({ viewport, ...ctx })
   const page = await context.newPage()
+  for (const script of before) await page.addInitScript(script)
   page.problems = []
   page.on('console', (m) => m.type() === 'error' && page.problems.push(m.text()))
   page.on('pageerror', (e) => page.problems.push(e.message))
@@ -87,6 +88,45 @@ const lettering = (page) => page.evaluate(() => {
     letters: runs(width, 4, (x) => down.some((y) => pale(x, from + y))).length,
   }
 })
+/** Notes every sound that answers the visitor. The background is planned well ahead, so it is easy to leave out. */
+const listen = () => {
+  window.heard = []
+  window.touched = 0
+  const saw = (e) => { window.touched ||= e.timeStamp }
+  for (const kind of ['pointerdown', 'pointermove', 'pointerrawupdate']) addEventListener(kind, saw, true)
+  for (const source of [OscillatorNode, AudioBufferSourceNode]) {
+    const { start } = source.prototype
+    source.prototype.start = function (at = 0, ...rest) {
+      const wait = Math.max(0, at - this.context.currentTime) * 1000
+      if (wait < 60) window.heard.push({ at: performance.now() + wait, pitch: this.frequency?.value ?? 0 })
+      return start.call(this, at, ...rest)
+    }
+  }
+  window.echo = true
+  const { disconnect } = AudioNode.prototype
+  AudioNode.prototype.disconnect = function (...a) {
+    if (this instanceof ConvolverNode) window.echo = false
+    return disconnect.apply(this, a)
+  }
+}
+/** A weak graphics chip: four pictures a second, while the page itself is free. */
+const slowPictures = () => {
+  const next = window.requestAnimationFrame
+  window.requestAnimationFrame = (draw) => next(() => setTimeout(() => draw(performance.now()), 250))
+}
+/** A device that never gets round to playing. */
+const noDevice = () => { AudioContext.prototype.resume = () => new Promise(() => {}) }
+/** A device that needs two seconds for each second of sound. */
+const weakDevice = () => {
+  const { get } = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'currentTime')
+  Object.defineProperty(BaseAudioContext.prototype, 'currentTime', { get() { return get.call(this) / 2 } })
+}
+/** Does something to the page, and says how many milliseconds later it was heard. */
+const heardAfter = async (page, act) => {
+  await page.evaluate(() => { heard.length = touched = 0 })
+  await act()
+  return page.evaluate(() => Math.round((heard.find((h) => h.at >= touched - 1)?.at ?? NaN) - touched))
+}
 const clean = (page, where) => ok(`${where}: no console errors`, page.problems.length === 0, page.problems.slice(0, 3).join(' | '))
 
 const parts = {
@@ -109,6 +149,85 @@ const parts = {
     await bar.waitForFunction(() => !document.querySelector('.gate'), null, { timeout: 40_000 })
     ok('gate: pressing the bar opens it', true)
     ok('gate: and stays silent', (await bar.locator('.sound .chip').getAttribute('aria-pressed')) === 'false')
+  },
+
+  async sound() {
+    const withSound = async ({ before = [], ...options } = {}) => {
+      const page = await open({ query: 'tier=off', before: [listen, ...before], gate: false, ...options })
+      const button = page.getByRole('button', { name: 'Press with sound' })
+      await (options.hasTouch ? button.tap() : button.click())
+      await page.waitForFunction(() => !document.querySelector('.gate'), null, { timeout: 40_000 })
+      await page.waitForTimeout(1200)
+      return page
+    }
+    const page = await withSound()
+    /** The tap of a key is the only sound here without a pitch. */
+    const taps = () => page.evaluate(() => heard.filter((h) => !h.pitch).length)
+    const press = async (target, name) => {
+      const box = await target.boundingBox()
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      await page.waitForTimeout(500)
+      const ms = await heardAfter(page, async () => {
+        await page.mouse.down()
+        await page.waitForTimeout(150)
+        await page.mouse.up()
+        await page.waitForTimeout(500)
+      })
+      ok(`sound: ${name} is heard once, as it goes down`, ms <= 50 && (await taps()) === 1, `${ms} ms, ${await taps()} taps`)
+    }
+    await press(page.locator('.hero .action').first(), 'a button')
+    await press(page.locator('.scale a[href="#projects"]'), 'a link in the bar')
+    await settle(page)
+    await press(page.locator('#projects .tile').nth(3), 'a project')
+    await page.evaluate(() => { heard.length = 0 })
+    await page.locator('#projects .tile').nth(1).press('Enter')
+    await page.waitForTimeout(200)
+    ok('sound: and so is a key pressed from the keyboard', (await taps()) === 1, `${await taps()} taps`)
+    ok('sound: keeps its echo', await page.evaluate(() => echo))
+    clean(page, 'sound')
+
+    const slow = await withSound({ before: [slowPictures] })
+    const waits = []
+    for (let i = 0; i < 7; i++) {
+      waits.push(await heardAfter(slow, async () => {
+        await slow.mouse.move(120 + ((i * 4) % 7) * 170, 300)
+        await slow.waitForTimeout(300)
+      }))
+    }
+    ok('sound: a bar is heard when the pointer gets there, not at the next picture', waits.every((w) => w <= 50), `${waits.join(' ')} ms`)
+
+    const phone = await withSound({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+    const finger = await phone.context().newCDPSession(phone)
+    const tap = await heardAfter(phone, async () => {
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 130, y: 330 }] })
+      await phone.waitForTimeout(200)
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await phone.waitForTimeout(200)
+    })
+    ok('sound: a tap on the bars is heard at once', tap <= 50, `${tap} ms`)
+
+    await Promise.all([
+      (async () => {
+        const deep = await withSound({ query: 'tier=low' })
+        await deep.evaluate(() => { heard.length = 0 })
+        for (let i = 0; i < 6; i++) {
+          await deep.mouse.move(120 + i * 200, 300)
+          await deep.waitForTimeout(350)
+        }
+        // Each note is followed by its overtones, which start with it.
+        const notes = await deep.evaluate(() => heard.filter((h, i) => !i || h.at - heard[i - 1].at > 20).map((h) => Math.round(h.pitch)))
+        ok('sound: the bars go from low to high in 3D too', notes.length >= 5 && notes.every((n, i) => !i || n > notes[i - 1]), `${notes.join(' ')} Hz`)
+      })(),
+      (async () => {
+        const mute = await open({ query: 'tier=off', gate: false, before: [noDevice] })
+        await mute.getByRole('button', { name: 'Press with sound' }).click()
+        ok('sound: the opening does not wait for it', await mute.waitForFunction(() => !document.querySelector('.gate'), null, { timeout: 15_000 }).then(() => true, () => false))
+      })(),
+      (async () => {
+        const weak = await withSound({ before: [weakDevice] })
+        ok('sound: a device that cannot keep up gets less to play', await weak.waitForFunction(() => !echo, null, { timeout: 15_000 }).then(() => true, () => false))
+      })(),
+    ])
   },
 
   async nav() {

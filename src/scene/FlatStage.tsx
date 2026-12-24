@@ -47,6 +47,15 @@ export default function FlatStage() {
     let time = 0
     let live = true
     let sun = 0.6
+    /** How a step on the field appears on the screen, as of the last picture. */
+    let perX = 1
+    let perY = 1
+
+    /** Finds the place on the bars behind a point of the screen. */
+    const aim = (x: number, y: number, at: { x: number; y: number }) => {
+      at.x = x / perX + view.at.x
+      at.y = y / perY + view.at.y - 0.4 * LIFT * view.sway
+    }
 
     const resize = () => {
       dpr = Math.min(window.devicePixelRatio || 1, 1.5)
@@ -235,18 +244,17 @@ export default function FlatStage() {
       view.curl = 0
       view.sway = lerp(1.1, 1, g0)
       sun = damp(sun, view.sun.z, 4, dt)
-      const kx = (2 * view.dist) / ((f.vh * w) / h)
-      const ky = (2 * view.dist) / f.vh
+      perX = (2 * view.dist) / ((f.vh * w) / h)
+      perY = (2 * view.dist) / f.vh
       const lift = LIFT * view.sway
       const { at, pointer } = stage
-      at.x = pointer.x / kx + view.at.x
-      at.y = pointer.y / ky + view.at.y - 0.4 * lift
+      aim(pointer.x, pointer.y, at)
       at.on = damp(at.on, pointer.active, 10, dt)
 
       drive.update(dt, time)
       paint()
       updateAnchors((p) => {
-        p.set((p.x - view.at.x) * kx, (p.y + p.z * lift - view.at.y) * ky, 0)
+        p.set((p.x - view.at.x) * perX, (p.y + p.z * lift - view.at.y) * perY, 0)
         return 1
       }, w, h)
     }
@@ -261,12 +269,17 @@ export default function FlatStage() {
     window.addEventListener('resize', resize)
     const unwatch = watchLayout()
     bridge.capture = () => canvas.toDataURL('image/jpeg', 0.92)
+    const spot = { x: 0, y: 0 }
+    bridge.play = (x, y, struck) => {
+      aim(x, y, spot)
+      drive.play(spot.x, spot.y, struck)
+    }
     return () => {
       live = false
       cancelAnimationFrame(raf)
       window.removeEventListener('resize', resize)
       unwatch()
-      bridge.capture = null
+      bridge.capture = bridge.play = null
     }
   }, [])
   return <canvas ref={ref} aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />

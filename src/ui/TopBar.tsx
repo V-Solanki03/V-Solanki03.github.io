@@ -49,11 +49,11 @@ export function TopBar() {
           </span>
         )}
         {all && (
-          <button type="button" className="chip chip-heat" aria-pressed={heat} data-cursor="link" onClick={() => { audio.click(); setHeat(!heat) }}>
+          <button type="button" className="chip chip-heat" aria-pressed={heat} data-cursor="link" onClick={() => setHeat(!heat)}>
             <i className="odd" aria-hidden="true" /> Heat vision
           </button>
         )}
-        <button type="button" className="chip max-sm:hidden" data-cursor="link" onClick={() => { audio.click(); setState({ prompt: true }) }}>
+        <button type="button" className="chip max-sm:hidden" data-cursor="link" onClick={() => setState({ prompt: true })}>
           Query me <kbd>/</kbd>
         </button>
         <SoundControl />

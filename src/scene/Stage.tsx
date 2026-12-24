@@ -9,7 +9,7 @@ import { Bars } from './Bars'
 import { watchLayout } from './director'
 import { drive } from './drive'
 import { levelsFor, Pace } from './pace'
-import { moveCamera, through } from './rig'
+import { aim, moveCamera, through } from './rig'
 import { rgb, rooms } from './rooms'
 import { prepareShapes } from './shapes'
 import { bridge, stage } from './stage'
@@ -17,6 +17,7 @@ import { bridge, stage } from './stage'
 const LEVELS = levelsFor(Math.max(1, Math.min(window.devicePixelRatio, maxDpr)), tier === 'high' ? 2 : tier === 'medium' ? 1 : 0)
 const sky = [11, 15, 76]
 const clear = new Color()
+const spot = { x: 0, y: 0 }
 
 /** Owns the frame: camera, bars, picture, then the page elements pinned to it. */
 function Loop() {
@@ -42,9 +43,12 @@ function Loop() {
         return null
       }
     }
+    bridge.play = (x, y, struck) => {
+      if (aim(camera as PerspectiveCamera, x, y, spot)) drive.play(spot.x, spot.y, struck)
+    }
     return () => {
       live = false
-      bridge.capture = null
+      bridge.capture = bridge.play = null
     }
   }, [gl, scene, camera])
 

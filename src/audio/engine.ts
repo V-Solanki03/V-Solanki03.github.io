@@ -10,6 +10,9 @@ import { load, save } from '@/lib/storage'
  * The bars are played like a marimba: every movement on the page is a mallet
  * on one five-note scale, so nothing a visitor does can sound wrong.
  *
+ * Whatever answers the visitor starts on the event itself, never on the next
+ * picture: a note even a tenth of a second late feels broken.
+ *
  * master <- music bus (pads, mallets, sub, air)
  *        <- effects bus
  *        <- one shared reverb
@@ -30,13 +33,25 @@ const scale = (step: number) => 53 + 12 * Math.floor(step / 5) + [0, 2, 4, 7, 9]
 /** Length of one beat of the background pattern, in seconds. */
 const BEAT = 0.375
 const CHORD_SECONDS = 9
+/** The music is planned this many seconds ahead, so a busy moment on the page leaves no hole in it. */
+const AHEAD = 1.5
+/** Level of the music, next to 0.7 for the effects. */
+const MUSIC = 0.5
+/** From the volume slider to a level. Squared, because loudness is not linear. */
+const loudness = (volume: number) => volume * volume * 1.1
+/** Straight up to 0.6, then bending over: a rare peak is rounded off instead of crackling. */
+const SOFT = Float32Array.from({ length: 2049 }, (_, i) => {
+  const x = i / 1024 - 1
+  const over = Math.max(0, Math.abs(x) - 0.6)
+  return x - Math.sign(x) * over * over * 1.25
+})
 
 class AudioEngine {
   private ctx: AudioContext | null = null
   private master!: GainNode
   private music!: GainNode
   private fx!: GainNode
-  private wet!: GainNode
+  private echo!: ConvolverNode
   private filter!: BiquadFilterNode
   private noise!: AudioBuffer
   private meter!: AnalyserNode
@@ -49,6 +64,8 @@ class AudioEngine {
   private lastHover = 0
   private lastRun = 0
   private where = 0
+  /** For keepUp: a moment on both clocks, and how many checks in a row have gone badly. */
+  private since = { wall: 0, heard: 0, bad: 0 }
   private listeners = new Set<() => void>()
   state: AudioState = { on: false, volume: load('volume', site.audio.volume) }
 
@@ -67,31 +84,31 @@ class AudioEngine {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!Ctor) return false
     const ctx = (this.ctx = new Ctor())
-    const limiter = ctx.createDynamicsCompressor()
-    limiter.threshold.value = -12
-    limiter.ratio.value = 6
+    // Not a compressor: that one adds a delay, and plays the first sounds far too quietly.
+    const limiter = ctx.createWaveShaper()
+    limiter.curve = SOFT
     this.meter = ctx.createAnalyser()
     this.meter.fftSize = 512
     this.master = ctx.createGain()
     this.master.gain.value = 0
     this.master.connect(limiter).connect(this.meter).connect(ctx.destination)
 
-    const reverb = ctx.createConvolver()
-    reverb.buffer = this.hall(ctx, 4.2)
-    this.wet = ctx.createGain()
-    this.wet.gain.value = 0.55
-    reverb.connect(this.wet).connect(this.master)
+    this.echo = ctx.createConvolver()
+    this.echo.buffer = this.room(ctx, 1.3)
+    const wet = ctx.createGain()
+    wet.gain.value = 0.55
+    this.echo.connect(wet).connect(this.master)
 
     this.music = ctx.createGain()
-    this.music.gain.value = 0.5
+    this.music.gain.value = 0
     this.music.connect(this.master)
-    this.music.connect(reverb)
+    this.music.connect(this.echo)
     this.fx = ctx.createGain()
     this.fx.gain.value = 0.7
     this.fx.connect(this.master)
     const send = ctx.createGain()
     send.gain.value = 0.35
-    this.fx.connect(send).connect(reverb)
+    this.fx.connect(send).connect(this.echo)
 
     this.filter = ctx.createBiquadFilter()
     this.filter.type = 'lowpass'
@@ -125,7 +142,8 @@ class AudioEngine {
     return true
   }
 
-  private hall(ctx: AudioContext, seconds: number) {
+  /** The echo of a wooden room. A longer one blurs each note into the next, and is most of the work of playing. */
+  private room(ctx: AudioContext, seconds: number) {
     const n = Math.floor(ctx.sampleRate * seconds)
     const b = ctx.createBuffer(2, n, ctx.sampleRate)
     for (let c = 0; c < 2; c++) {
@@ -135,7 +153,7 @@ class AudioEngine {
         const t = i / n
         // Darken the tail as it decays, like a real room.
         lp += (Math.random() * 2 - 1 - lp) * (0.75 - 0.6 * t)
-        d[i] = lp * Math.pow(1 - t, 3.2)
+        d[i] = lp * (1 - t) ** 3
       }
     }
     return b
@@ -158,10 +176,16 @@ class AudioEngine {
       this.set({ on: false })
       return
     }
-    this.fadeTo(this.state.volume, 1.6)
+    // Turned off again while the device was starting up.
+    if (!this.state.on) return
+    // What the visitor does is heard in full from the first touch. The music swells in behind it.
+    const now = ctx.currentTime
+    this.master.gain.setValueAtTime(loudness(this.state.volume), now)
+    this.music.gain.setValueAtTime(0, now)
+    this.music.gain.setTargetAtTime(MUSIC, now, 0.6)
     if (!this.timer) {
-      this.nextChord = ctx.currentTime + 0.05
-      this.nextNote = ctx.currentTime + 3
+      this.nextNote = now + 3
+      this.since.wall = 0
       this.timer = window.setInterval(this.tick, 200)
       this.tick()
     }
@@ -170,7 +194,7 @@ class AudioEngine {
   stop() {
     if (!this.ctx) return
     this.set({ on: false })
-    this.fadeTo(0, 0.4)
+    this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1)
     window.setTimeout(() => {
       if (!this.state.on) {
         window.clearInterval(this.timer)
@@ -182,23 +206,14 @@ class AudioEngine {
 
   toggle() {
     if (this.state.on) this.stop()
-    else void this.start()
+    else void this.start().then(() => this.pop())
   }
 
   setVolume(v: number) {
     const volume = clamp(v)
     this.set({ volume })
     save('volume', volume)
-    if (this.state.on) this.fadeTo(volume, 0.08)
-  }
-
-  private fadeTo(v: number, seconds: number) {
-    const g = this.master.gain
-    const now = this.ctx!.currentTime
-    g.cancelScheduledValues(now)
-    g.setValueAtTime(g.value, now)
-    // Squared, because loudness is not linear.
-    g.linearRampToValueAtTime(v * v * 1.1, now + seconds)
+    if (this.ctx && this.state.on) this.master.gain.setTargetAtTime(loudness(volume), this.ctx.currentTime, 0.02)
   }
 
   /** 0 at the top of the page, 1 at the end. Opens the filter, adds notes. */
@@ -219,24 +234,41 @@ class AudioEngine {
 
   private tick = () => {
     const ctx = this.ctx
-    if (!ctx || !this.state.on) return
-    const ahead = ctx.currentTime + 0.6
+    if (!ctx || !this.state.on || ctx.state !== 'running') return
+    this.keepUp()
+    const now = ctx.currentTime
     // After a long pause, carry on from now rather than catching up.
-    if (this.nextChord < ctx.currentTime - 1) this.nextChord = ctx.currentTime
-    if (this.nextNote < ctx.currentTime - 1) this.nextNote = ctx.currentTime
-    while (this.nextChord < ahead) {
+    this.nextChord = Math.max(this.nextChord, now)
+    while (this.nextChord < now + AHEAD) {
       this.chord = CHORDS[this.step++ % CHORDS.length]
       this.pad(this.chord, this.nextChord)
       this.nextChord += CHORD_SECONDS
     }
-    while (this.nextNote < ahead) {
-      // A soft pattern that fills in as you go down the page.
-      if (Math.random() < 0.26 + this.bright * 0.34) {
+    while (this.nextNote < now + AHEAD) {
+      // A soft pattern that fills in as you go down the page. A beat that has gone by is left out.
+      if (this.nextNote > now && Math.random() < 0.26 + this.bright * 0.34) {
         const n = this.chord[1 + Math.floor(Math.random() * (this.chord.length - 1))]
         this.mallet(n + (Math.random() < 0.3 ? 12 : 0), this.nextNote, 0.05 + this.bright * 0.03, this.music, 1.8)
       }
       this.nextNote += BEAT
     }
+  }
+
+  /**
+   * A device that cannot keep up plays slower than real time, which is heard as
+   * stuttering. If that goes on for a few seconds, the echo is left out.
+   */
+  private keepUp() {
+    const wall = performance.now() / 1000
+    const heard = this.ctx!.currentTime
+    const { since } = this
+    const passed = wall - since.wall
+    if (passed < 2) return
+    // Longer than that, and the page itself was asleep.
+    since.bad = passed < 4 && heard - since.heard < passed * 0.9 ? since.bad + 1 : 0
+    since.wall = wall
+    since.heard = heard
+    if (since.bad === 2) this.echo.disconnect()
   }
 
   private pad(notes: number[], at: number) {
@@ -317,7 +349,10 @@ class AudioEngine {
 
   /** Runs an effect only when sound is on, and hands it the current time. */
   private play(run: (t: number) => void) {
-    if (this.ctx && this.state.on && this.ctx.state === 'running') run(this.ctx.currentTime + 0.005)
+    if (!this.ctx || !this.state.on) return
+    if (this.ctx.state === 'running') run(this.ctx.currentTime)
+    // A phone call can stop the sound. The next touch brings it back.
+    else if (!document.hidden) void this.ctx.resume()
   }
 
   /** A quick run of bars, up or down the scale. */
@@ -342,14 +377,15 @@ class AudioEngine {
       this.thump(t, 170, 82, 0.09, 0.26)
     })
   }
-  /** The first press, and the name coming up after it. Timed to the opening in sections/Gate. */
-  open() {
-    this.play((t) => {
-      this.thump(t + 0.3, 128, 33, 1.5, 0.8)
-      this.burst(t + 0.3, 0.09, 900, 0.7, 0.4, 160, 'lowpass')
-      this.burst(t + 0.42, 1.9, 160, 0.6, 0.16, 1500)
-      this.run(t + 0.5, 0, 15, 0.115, 0.085, false, 1.4)
-      ;[53, 60, 65, 69, 72].forEach((n) => this.mallet(n, t + 2.3, 0.1, this.fx, 2.8))
+  /** A big press, and everything coming up after it. `wait` is how long until the bar is all the way in, in seconds. */
+  open(wait = 0) {
+    this.play((now) => {
+      const t = now + Math.max(0, wait)
+      this.thump(t, 128, 33, 1.5, 0.8)
+      this.burst(t, 0.09, 900, 0.7, 0.4, 160, 'lowpass')
+      this.burst(t + 0.12, 1.9, 160, 0.6, 0.16, 1500)
+      this.run(t + 0.2, 0, 15, 0.115, 0.085, false, 1.4)
+      ;[53, 60, 65, 69, 72].forEach((n) => this.mallet(n, t + 2, 0.1, this.fx, 2.8))
     })
   }
   close() {

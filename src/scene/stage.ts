@@ -74,6 +74,8 @@ export function ripple(x: number, y: number, power = 1, reach = 26, speed = 24) 
 type Bridge = {
   /** Renders a frame and hands back a picture of it. */
   capture: (() => string | null) | null
+  /** Plays the bar behind a point of the screen, given like stage.pointer. `struck` is a press, not a brush. */
+  play: ((x: number, y: number, struck?: boolean) => void) | null
 }
 /** Set by whichever scene is running. */
-export const bridge: Bridge = { capture: null }
+export const bridge: Bridge = { capture: null, play: null }

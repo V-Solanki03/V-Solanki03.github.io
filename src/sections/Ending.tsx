@@ -1,5 +1,4 @@
 import { useRef } from 'react'
-import { audio } from '@/audio/engine'
 import { keepShape, OUTLIERS } from '@/lib/actions'
 import { finePointer } from '@/lib/device'
 import { scrollTo, useRise } from '@/lib/motion'
@@ -23,7 +22,7 @@ export function Ending() {
           </p>
           <div data-rise className="flex flex-wrap justify-center gap-3">
             <Action onClick={() => void keepShape()}>Save it as a picture</Action>
-            <Action quiet onClick={() => { audio.click(); scrollTo(0, { duration: 2.6 }) }}>Back to the start</Action>
+            <Action quiet onClick={() => scrollTo(0, { duration: 2.6 })}>Back to the start</Action>
           </div>
           <p data-rise className="colophon">
             {left > 0

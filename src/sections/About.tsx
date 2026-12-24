@@ -29,7 +29,6 @@ export function About() {
   const go = (i: number) => {
     const el = room.current
     if (!el) return
-    audio.click()
     const top = el.getBoundingClientRect().top + window.scrollY
     scrollTo(top + ((i + 0.5) / ask.questions.length) * (el.offsetHeight - window.innerHeight), { duration: 0.8 })
   }

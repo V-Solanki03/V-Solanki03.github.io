@@ -77,7 +77,7 @@ export function ProjectSheet() {
             {project.images && project.images.length > 1 && (
               <div className="thumbs">
                 {project.images.map((im, k) => (
-                  <button key={im.src} type="button" aria-label={`Show image ${k + 1}`} aria-pressed={shot === k} data-cursor="link" onClick={() => { audio.click(); setShot(k) }}>
+                  <button key={im.src} type="button" aria-label={`Show image ${k + 1}`} aria-pressed={shot === k} data-cursor="link" onClick={() => setShot(k)}>
                     <img src={im.src} alt="" />
                   </button>
                 ))}

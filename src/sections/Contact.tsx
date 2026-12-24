@@ -87,7 +87,6 @@ export function Contact() {
             <button
               type="button" className="chip" data-cursor="link"
               onClick={async () => {
-                audio.click()
                 const ok = await copy(profile.email)
                 setCopied(ok)
                 if (ok) window.setTimeout(() => setCopied(false), 2200)

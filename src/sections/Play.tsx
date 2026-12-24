@@ -281,7 +281,7 @@ export function Play() {
                 <p className="display h-lg">Paused</p>
                 <div className="mt-5 flex flex-wrap justify-center gap-3">
                   <Action onClick={() => { last.current = performance.now(); setPaused(false) }}>Resume</Action>
-                  <Action quiet onClick={() => { audio.click(); setPaused(false); update(newGame()) }}>End game</Action>
+                  <Action quiet onClick={() => { setPaused(false); update(newGame()) }}>End game</Action>
                 </div>
               </div>
             )}

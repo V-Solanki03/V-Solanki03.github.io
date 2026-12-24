@@ -9,7 +9,7 @@ export function Keepsake() {
   const url = useApp((s) => s.keepsake)
   if (!url) return null
   const close = () => {
-    audio.click()
+    audio.close()
     setState({ keepsake: null })
   }
   return (

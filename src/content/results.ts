@@ -11,8 +11,8 @@ export type Result = {
  * hundred blocks: a percentage raises that many, a count raises one per 100.
  */
 export const results: Result[] = [
-  { id: 'accounts', value: 7000, suffix: '+', label: 'CRM accounts scrubbed', source: 'FacePrep Campus' },
-  { id: 'contacts', value: 6000, suffix: '+', label: 'CRM contacts scrubbed', source: 'FacePrep Campus' },
+  { id: 'accounts', value: 7000, suffix: '+', label: 'CRM accounts scrubbed', source: 'FACE Prep' },
+  { id: 'contacts', value: 6000, suffix: '+', label: 'CRM contacts scrubbed', source: 'FACE Prep' },
   { id: 'errors', value: 1200, suffix: '+', label: 'data inconsistencies resolved', source: 'Sabudh Foundation' },
   { id: 'effort', value: 60, suffix: '%', label: 'less manual reporting effort', source: 'Sabudh Foundation' },
   { id: 'time', value: 40, suffix: '%', label: 'less time building reports', source: 'Sabudh Foundation' },

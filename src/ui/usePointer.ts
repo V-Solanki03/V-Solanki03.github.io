@@ -1,6 +1,12 @@
 import { useEffect } from 'react'
+import { audio } from '@/audio/engine'
 import { getState } from '@/lib/store'
-import { ripple, stage, TRACE_H, TRACE_W } from '@/scene/stage'
+import { bridge, ripple, stage, TRACE_H, TRACE_W } from '@/scene/stage'
+
+/** Things that go down when you press them. */
+const KEYS = 'button:enabled, a[href], input, textarea, label'
+/** The browser holds pointermove back until the next picture is due. This one it sends at once, where it exists. */
+const SOONEST = (typeof window !== 'undefined' && 'onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove') as 'pointermove'
 
 /** Warms the heat map around a point. x and y run from 0 to 1, from the top left. */
 function mark(x: number, y: number, amount: number) {
@@ -13,7 +19,12 @@ function mark(x: number, y: number, amount: number) {
   }
 }
 
-/** Hands the pointer to the scene, and draws the map of the visit shown at the very end. */
+/** Every key on the site is heard from here, as it goes down. Cards in the game have a sound for each outcome instead. */
+function press(key: Element) {
+  if (!key.matches('.card')) audio.click()
+}
+
+/** Hands the pointer to the scene and the sound, and draws the map of the visit shown at the very end. */
 export function usePointer() {
   useEffect(() => {
     const { pointer } = stage
@@ -41,6 +52,19 @@ export function usePointer() {
       pointer.down = true
       from.x = e.clientX
       from.y = e.clientY
+      if (e.button !== 0) return
+      const key = (e.target as Element).closest?.(KEYS)
+      if (key) press(key)
+      else bridge.play?.(pointer.x, pointer.y, true)
+    }
+    // From the keyboard there is no pointer, only the click.
+    const click = (e: MouseEvent) => {
+      const key = e.detail === 0 && (e.target as Element).closest?.(KEYS)
+      if (key) press(key)
+    }
+    // Everything else about the pointer can wait for the next picture. Sound cannot.
+    const brush = (e: PointerEvent) => {
+      if (audio.state.on) bridge.play?.((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2)
     }
     const up = (e: PointerEvent) => {
       pointer.down = false
@@ -65,7 +89,9 @@ export function usePointer() {
     }, 120)
 
     window.addEventListener('pointermove', move, { passive: true })
-    window.addEventListener('pointerdown', down, { passive: true })
+    window.addEventListener(SOONEST, brush, { passive: true })
+    window.addEventListener('pointerdown', down, { passive: true, capture: true })
+    window.addEventListener('click', click, true)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', leave)
     window.addEventListener('blur', leave)
@@ -74,7 +100,9 @@ export function usePointer() {
     return () => {
       window.clearInterval(rest)
       window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerdown', down)
+      window.removeEventListener(SOONEST, brush)
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('click', click, true)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', leave)
       window.removeEventListener('blur', leave)

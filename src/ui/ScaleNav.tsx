@@ -95,7 +95,6 @@ export function ScaleNav() {
               onClick={(e) => {
                 e.preventDefault()
                 if (drag.current.moved) return
-                audio.click()
                 scrollTo(n.id === 'home' ? 0 : n.id)
               }}
             >
